@@ -75,7 +75,7 @@ public final class Client {
         var builder = HttpRequest.newBuilder().timeout(Duration.ofSeconds(30))
             .header("Authorization", "Bearer " + apiKey)
             .header("Api-Version", Routes.VERSION)
-            .header("User-Agent", "platform-java/0.1.0 (Java " + Runtime.version() + ")")
+            .header("User-Agent", "platform-java/0.2.0 (Java " + Runtime.version() + ")")
             .header("Accept", "application/json, application/problem+json");
         String key = null;
         if (route.method().equals("POST")) {
@@ -95,14 +95,14 @@ public final class Client {
             if (query.length() > 0) path += "?" + query;
         }
         try {
-            return execute(builder.uri(origin.resolve(path)).build(), operation, key);
+            return execute(builder.uri(origin.resolve(path)).build(), operation, key, fields.containsKey("properties"));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ApiException(0, "interrupted", null, key, null, e);
         }
     }
 
-    private JsonNode execute(HttpRequest request, String operation, String key) throws InterruptedException {
+    private JsonNode execute(HttpRequest request, String operation, String key, boolean sentProperties) throws InterruptedException {
         for (int attempt = 0; ; attempt++) {
             HttpResponse<String> response;
             try {
@@ -127,6 +127,8 @@ public final class Client {
                         || !operation.equals(payload.path("operation").asText()) || !payload.has("data")) {
                     throw new ApiException(status, "invalid_response", null, key, null, null);
                 }
+                if (operation.equals("contacts.create") && sentProperties && !payload.path("data").path("properties").isObject())
+                    throw new ApiException(status, "missing_properties", "Server did not return contact properties", key, null, null);
                 return payload.get("data");
             }
 
